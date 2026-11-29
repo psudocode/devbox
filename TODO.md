@@ -87,7 +87,7 @@ Conventions:
 
 ### Web & network
 - [ ] cURL <-> fetch / axios / Go converter
-- [ ] URL parser, query string <-> JSON, query params builder
+- [x] URL parser, query string <-> JSON, query params builder
 - [ ] HTTP status codes, MIME types and headers reference
 - [ ] CIDR / subnet calculator, IP <-> integer, IPv6 expander
 - [ ] User-agent parser

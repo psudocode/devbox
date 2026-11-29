@@ -352,6 +352,15 @@ export const toolDefinitions: ToolDefinition[] = [
     component: lazy(() => import("./regex-tester")),
   },
   {
+    id: "url-parser",
+    name: "URL Parser & Builder",
+    description: "Parse URLs into components, edit and toggle query parameters, and convert between query string and JSON.",
+    category: "Web & network",
+    keywords: ["url", "uri", "parser", "query", "query string", "params", "json", "builder", "href", "search"],
+    acceptsText: true,
+    component: lazy(() => import("./url-parser")),
+  },
+  {
     id: "color-converter",
     name: "Color Converter",
     description: "Convert HEX, RGB, HSL and OKLCH colors and check WCAG contrast ratios.",
