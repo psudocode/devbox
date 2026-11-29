@@ -4,7 +4,15 @@
 
 Everything runs locally in your browser. There is no backend, no telemetry, and no data leaves your machine.
 
-[![CI](https://github.com/psudocode/devbox/actions/workflows/ci.yml/badge.svg)](https://github.com/psudocode/devbox/actions/workflows/ci.yml) · [Roadmap](./TODO.md) · [Report a bug](https://github.com/psudocode/devbox/issues/new)
+[![CI](https://github.com/psudocode/devbox/actions/workflows/ci.yml/badge.svg)](https://github.com/psudocode/devbox/actions/workflows/ci.yml)
+
+**[Live demo → dev.awdi.my.id](https://dev.awdi.my.id)** · [Roadmap](./TODO.md) · [Report a bug](https://github.com/psudocode/devbox/issues/new)
+
+![DevBox home page](./docs/screenshots/home-light.png)
+
+| Command palette (`Ctrl+K`) | Pipeline: JSON → YAML, dark mode |
+| --- | --- |
+| ![Command palette searching for "json"](./docs/screenshots/palette.png) | ![JSON Formatter output sent to JSON ↔ YAML in dark theme](./docs/screenshots/pipeline.png) |
 
 ---
 
@@ -15,6 +23,7 @@ Everything runs locally in your browser. There is no backend, no telemetry, and 
 - **Tool Pipelines:** Send output from one tool directly into another (`SendToMenu`), plus shareable state via URL hash (`#/tool-id`).
 - **Offline Ready:** Installable PWA with service worker caching and persistent tool state in `localStorage`.
 - **Dark & Light Theme:** Follows system preference with manual override.
+- **Accessible:** Skip link, keyboard-operable palette and sidebar, labelled controls, `prefers-reduced-motion` support. See [Accessibility](#accessibility).
 
 ## Included Tools
 
@@ -48,6 +57,28 @@ Everything runs locally in your browser. There is no backend, no telemetry, and 
 - Color converter (`HEX` / `RGB` / `HSL` / `OKLCH`) + WCAG contrast checker
 
 > See [`TODO.md`](./TODO.md) for upcoming tools in Phase 2 and Phase 3.
+
+## Architecture
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Tool registry | `src/tools/registry.ts`, `registry-core.ts` | One list of tool definitions (id, name, category, keywords, lazy component). Sidebar, home grid, search and command palette are all generated from it. `createRegistry` rejects invalid or duplicate ids. |
+| Logic / UI split | `src/tools/<id>/logic.ts` + `index.tsx` | `logic.ts` holds pure, unit-tested functions with no React or DOM. `index.tsx` is a thin UI over them. |
+| Pipeline | `src/lib/pipeline.ts`, `usePipeline.ts` | One-slot, in-memory handoff. A tool with `acceptsText` appears in other tools' "Send to…" menu and receives the value via `usePipelineInput`. |
+| State | `src/lib/toolState.ts`, `useToolState.ts` | Per-tool input persisted in `localStorage` and encoded as base64url in the URL hash for share links. |
+| Routing | `src/lib/router.ts` | Hash router (`#/tool-id`), so it works on any static host. |
+| Offline | `vite-plugins/service-worker.ts` | Build-time service worker plus web manifest, making DevBox an installable PWA. |
+
+## Design decisions
+
+- **No backend, ever.** Inputs (tokens, keys, payloads) are sensitive, so nothing is uploaded and there is no telemetry. This also makes hosting a static site on Cloudflare Pages.
+- **Pure logic, separate from UI.** Tool behavior is tested in Vitest's Node environment without rendering anything, which keeps the suite fast and the UI layer trivial.
+- **Registry as the single source of truth.** Adding a tool is one registry entry; navigation and search need no further wiring.
+- **Lazy-loaded tools.** Each tool is its own chunk, so heavy dependencies (WASM hashing, beautifiers, SQL formatter) load only when opened.
+- **Pipeline stays in memory.** Sent data never touches storage or the URL, so it cannot outlive the page.
+- **Web APIs first.** `crypto.subtle`, `TextEncoder`, `Intl` and `BigInt` are preferred; a dependency is added only when it clearly pays off (see [`TODO.md`](./TODO.md)).
+- **Relative Vite `base` and hash routing**, so the same build works from any path or static host.
+- **Strict CI gate:** lint with `--max-warnings 0`, tests, and type-checked build on every PR.
 
 ## Tech Stack
 
@@ -88,11 +119,43 @@ Test coverage (913 tests, last measured):
 
 The live numbers appear in each CI run's job summary.
 
+## Security headers
+
+`public/_headers` (served by Cloudflare Pages) ships a strict Content-Security-Policy, so the "nothing leaves your browser" claim is enforced by the browser, not just promised:
+
+- `connect-src 'self'` and `default-src 'none'`: scripts cannot `fetch`/XHR/WebSocket to any other origin; forms cannot submit anywhere.
+- `script-src 'self' 'wasm-unsafe-eval'`: no `eval`, no inline scripts. `'wasm-unsafe-eval'` is only for compiling WebAssembly (`hash-wasm`, used by bcrypt/argon2) and does not enable JS `eval`.
+- `style-src 'unsafe-inline'` is needed by Fluent UI (Griffel injects styles) and React `style` props; `worker-src 'self'` covers the regex worker and the service worker.
+- `img-src 'self' data: blob:`: remote images in the Markdown preview are blocked (they would be an outbound request).
+- Also: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and a `Permissions-Policy` disabling camera, microphone, geolocation and similar.
+
+`vite-plugins/headers.test.ts` guards these invariants.
+
+## SEO & sharing
+
+- `index.html` carries the Open Graph / Twitter card tags (absolute URLs on `https://dev.awdi.my.id`) and the canonical link.
+- The tab title follows the route (`<Tool name> · DevBox`), see `src/lib/documentTitle.ts`. Tool pages are hash routes, so link previews show the site card; crawlers only see the root URL, which is the only entry in `public/sitemap.xml`.
+- `public/robots.txt` allows crawling and links the sitemap.
+- The share card `public/og-image.png` (1200×630) is generated by `node scripts/generate-share-card.mjs`.
+
 ## Adding a Tool
 
 1. Create `src/tools/<tool-id>/logic.ts` (pure functions) with `logic.test.ts`, and `index.tsx` (default-exported UI component).
 2. Register it in `src/tools/registry.ts` with `component: lazy(() => import('./<tool-id>'))`.
 3. Reuse shared UI from `src/components/ui` (`TextPane`, `CopyButton`, `FileDropZone`, `ErrorDisplay`, `ShareButton`, `SendToMenu`), `useToolState(toolId, defaults)` for persisted + shareable state, and `usePipelineInput(toolId, cb)` if the tool sets `acceptsText`.
+
+## Accessibility
+
+Audited with Lighthouse 13 and axe-core (WCAG 2.0/2.1 A + AA and best-practice rules) on the production build, in both light and dark themes.
+
+| Page | Lighthouse accessibility | axe violations |
+| --- | --- | --- |
+| Home (`#/`) | 100 | 0 |
+| JSON formatter | 100 | 0 |
+| Base64 | 100 | 0 |
+| Hash generator | 100 | 0 |
+
+Audited 2026-11-28. Notable behavior: a "Skip to main content" link is the first tab stop; the `Ctrl+K` palette is a labelled modal combobox that keeps focus in its input and returns focus when closed; animations are disabled under `prefers-reduced-motion`; option switches no longer dim labels with opacity (that failed contrast in the light theme).
 
 ## Roadmap
 
