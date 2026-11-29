@@ -24,3 +24,7 @@ release
 *.sln
 *.sw?
 coverage
+
+# Playwright
+test-results
+playwright-report

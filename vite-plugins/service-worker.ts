@@ -72,7 +72,9 @@ self.addEventListener("fetch", (event) => {
   }
 
   event.respondWith(
-    caches.match(request).then(
+    // ignoreVary: module scripts send an Origin header, so a "Vary: Origin" response precached
+    // without one would never match and lazy-loaded tool chunks would fail offline.
+    caches.match(request, { ignoreVary: true }).then(
       (hit) =>
         hit ||
         fetch(request).then((response) => {
