@@ -18,6 +18,7 @@ concurrency:
 jobs:
   preview:
     if: github.event.pull_request.head.repo.full_name == github.repository
+    environment: Cloudflare
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
