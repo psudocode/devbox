@@ -6,6 +6,11 @@ export const MAX_SHARE_STATE_LENGTH = 6000;
 
 const STORAGE_PREFIX = "devbox:tool:";
 
+/** Marks a share payload that is deflate-compressed. Not in the base64url alphabet, so it cannot clash. */
+export const COMPRESSED_PREFIX = "~";
+/** Refuse to inflate more than this, so a tiny hostile link cannot exhaust memory. */
+export const MAX_INFLATED_BYTES = 5 * 1024 * 1024;
+
 export const toolStorageKey = (toolId: string) => `${STORAGE_PREFIX}${toolId}`;
 
 /** JSON -> UTF-8 -> base64url (no padding). Safe to put in a URL hash. */
@@ -22,6 +27,67 @@ export function decodeState(encoded: string): unknown {
     const decoded = base64ToBytes(encoded);
     if (!decoded.ok) return undefined;
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(decoded.bytes));
+  } catch {
+    return undefined;
+  }
+}
+
+async function pipeThrough(bytes: Uint8Array, stream: CompressionStream | DecompressionStream, limit: number) {
+  const writer = stream.writable.getWriter();
+  // Do not await: the readable side must be drained concurrently or large inputs deadlock.
+  const written = writer.write(bytes as BufferSource).then(() => writer.close());
+  // If we abort early the write rejects; that is expected, so it must not surface as unhandled.
+  written.catch(() => undefined);
+  const reader = stream.readable.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > limit) {
+      await reader.cancel();
+      throw new Error("Output too large");
+    }
+    chunks.push(value);
+  }
+  await written;
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return out;
+}
+
+/**
+ * Like `encodeState`, but deflate-compresses (native `CompressionStream`, no dependency) when that
+ * produces a shorter link. Large, repetitive input (JSON, logs, SQL) typically shrinks a lot.
+ */
+export async function encodeStateCompact(value: unknown): Promise<string> {
+  const plain = encodeState(value);
+  if (typeof CompressionStream === "undefined") return plain;
+  try {
+    const json = new TextEncoder().encode(JSON.stringify(value));
+    const deflated = await pipeThrough(json, new CompressionStream("deflate-raw"), Number.MAX_SAFE_INTEGER);
+    const compressed = COMPRESSED_PREFIX + bytesToBase64(deflated, { urlSafe: true, padding: false });
+    return compressed.length < plain.length ? compressed : plain;
+  } catch {
+    return plain;
+  }
+}
+
+/** Inverse of `encodeStateCompact`; also accepts plain `encodeState` output. Never throws. */
+export async function decodeStateCompact(encoded: string): Promise<unknown> {
+  if (!encoded.startsWith(COMPRESSED_PREFIX)) return decodeState(encoded);
+  try {
+    const body = encoded.slice(COMPRESSED_PREFIX.length);
+    if (typeof DecompressionStream === "undefined" || !/^[A-Za-z0-9_-]+$/.test(body)) return undefined;
+    const decoded = base64ToBytes(body);
+    if (!decoded.ok) return undefined;
+    const inflated = await pipeThrough(decoded.bytes, new DecompressionStream("deflate-raw"), MAX_INFLATED_BYTES);
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(inflated));
   } catch {
     return undefined;
   }
@@ -65,7 +131,8 @@ export function resolveInitialState<T>(
   sharedState: string | undefined,
   storage: KeyValueStorage | undefined,
 ): T {
-  if (sharedState) {
+  // Compressed payloads need async inflation; `useToolState` applies them after mount.
+  if (sharedState && !sharedState.startsWith(COMPRESSED_PREFIX)) {
     const shared = decodeState(sharedState);
     if (shared !== undefined && hasSameShape(shared, defaultValue)) return shared as T;
   }

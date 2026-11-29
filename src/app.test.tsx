@@ -1,9 +1,22 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import { encodeState } from "./lib/toolState";
+import { reloadPage } from "./lib/reload";
+import { encodeState, encodeStateCompact } from "./lib/toolState";
+
+vi.mock("./lib/reload", () => ({ reloadPage: vi.fn() }));
+
+// jsdom lacks Blob#text; the real browsers the app targets have it.
+Blob.prototype.text ??= function (this: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(this);
+  });
+};
 
 // UI smoke tests: render the real app in jsdom and drive it like a user.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -49,6 +62,7 @@ const findTextarea = (label: string) =>
 const textarea = (label: string) => waitFor(() => findTextarea(label));
 
 beforeEach(() => {
+  vi.mocked(reloadPage).mockClear();
   localStorage.clear();
   window.ResizeObserver ??= class {
     observe() {}
@@ -887,5 +901,84 @@ describe("key generator tool", () => {
     await type(iterations, "0");
     await waitFor(() => container.querySelector('[role="alert"]'));
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("Iterations");
+  });
+});
+
+describe("compressed share links", () => {
+  it("opens a tool with a large input carried by a compressed hash", async () => {
+    const input = "line of repeated text %20 ".repeat(1000);
+    const shared = await encodeStateCompact({ input, direction: "encode", mode: "component" });
+    expect(shared.startsWith("~")).toBe(true);
+    await mount(`#/url-encode?s=${shared}`);
+    await waitFor(() => findTextarea("Input")?.value === input);
+    expect((await textarea("Input")).value).toBe(input);
+  });
+
+  it("ignores a corrupt compressed hash and keeps defaults", async () => {
+    await mount("#/url-encode?s=~AAAA");
+    expect((await textarea("Input")).value).toBe("");
+  });
+});
+
+describe("data & backup panel", () => {
+  const openPanel = async () => {
+    await click("Data & backup");
+    return waitFor(() => container.querySelector(".data-panel"));
+  };
+
+  it("clears every devbox key after a confirmation click and reloads", async () => {
+    localStorage.setItem("devbox:favorites", '["base64"]');
+    localStorage.setItem("devbox:tool:base64", '{"input":"x"}');
+    localStorage.setItem("other:key", "keep");
+    await mount("");
+    await openPanel();
+
+    await click("Clear all local data");
+    expect(localStorage.getItem("devbox:favorites")).not.toBeNull();
+    expect(container.textContent).toContain("Click again to erase everything");
+
+    await click("Click again to erase everything");
+    expect(localStorage.getItem("devbox:favorites")).toBeNull();
+    expect(localStorage.getItem("devbox:tool:base64")).toBeNull();
+    expect(localStorage.getItem("other:key")).toBe("keep");
+    expect(container.querySelector('[role="status"]')?.textContent).toContain("cleared");
+    expect(reloadPage).toHaveBeenCalledOnce();
+  });
+
+  it("imports a valid backup and rejects an invalid one", async () => {
+    await mount("");
+    await openPanel();
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const pick = async (text: string) => {
+      const file = new File([text], "backup.json", { type: "application/json" });
+      Object.defineProperty(input, "files", { value: [file], configurable: true });
+      await act(async () => void input.dispatchEvent(new Event("change", { bubbles: true })));
+      await flush();
+    };
+
+    await pick("not json");
+    expect(container.querySelector('[role="status"]')?.textContent).toContain("not valid JSON");
+    expect(localStorage.getItem("devbox:favorites")).toBeNull();
+
+    await pick(JSON.stringify({ format: "devbox-backup", version: 1, favorites: ["base64"], theme: "dark" }));
+    expect(localStorage.getItem("devbox:favorites")).toBe('["base64"]');
+    expect(localStorage.getItem("devbox:theme")).toBe("dark");
+    expect(reloadPage).toHaveBeenCalledOnce();
+  });
+
+  it("exports a backup file with favorites and no tool inputs", async () => {
+    localStorage.setItem("devbox:favorites", '["base64"]');
+    localStorage.setItem("devbox:tool:base64", '{"input":"secret"}');
+    let blob: Blob | undefined;
+    URL.createObjectURL = ((b: Blob) => ((blob = b), "blob:test")) as typeof URL.createObjectURL;
+    URL.revokeObjectURL = () => undefined;
+    HTMLAnchorElement.prototype.click = () => undefined;
+
+    await mount("");
+    await openPanel();
+    await click("Export settings");
+    const text = await blob!.text();
+    expect(JSON.parse(text)).toMatchObject({ format: "devbox-backup", favorites: ["base64"] });
+    expect(text).not.toContain("secret");
   });
 });
