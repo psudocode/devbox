@@ -20,12 +20,15 @@ export interface ParsedUrl {
   hash: string;
   origin: string;
   isRelative: boolean;
+  isSchemeless: boolean;
   queryParams: QueryParam[];
 }
 
-let nextId = 1;
 export function makeParamId(): string {
-  return `qp_${Date.now()}_${nextId++}`;
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `qp_${Math.random().toString(36).slice(2, 11)}`;
 }
 
 /**
@@ -86,6 +89,7 @@ export function parseUrl(rawInput: string): ParsedUrl {
       hash: "",
       origin: "",
       isRelative: false,
+      isSchemeless: false,
       queryParams: [],
     };
   }
@@ -108,6 +112,7 @@ export function parseUrl(rawInput: string): ParsedUrl {
       hash: "",
       origin: "",
       isRelative: true,
+      isSchemeless: false,
       queryParams: qParams,
     };
   }
@@ -132,6 +137,7 @@ export function parseUrl(rawInput: string): ParsedUrl {
         hash: u.hash,
         origin: "",
         isRelative: true,
+        isSchemeless: false,
         queryParams,
       };
     } catch {
@@ -168,6 +174,7 @@ export function parseUrl(rawInput: string): ParsedUrl {
       hash: u.hash,
       origin: u.origin,
       isRelative: false,
+      isSchemeless: inferredProtocol,
       queryParams,
     };
   } catch (err) {
@@ -186,6 +193,7 @@ export function parseUrl(rawInput: string): ParsedUrl {
       hash: "",
       origin: "",
       isRelative: false,
+      isSchemeless: false,
       queryParams: [],
     };
   }
@@ -219,6 +227,10 @@ export function reconstructUrl(parsed: ParsedUrl, params: QueryParam[]): string 
   const host = parsed.port ? `${parsed.hostname}:${parsed.port}` : parsed.host || parsed.hostname;
   const path = parsed.pathname.startsWith("/") ? parsed.pathname : `/${parsed.pathname}`;
   const hash = parsed.hash ? (parsed.hash.startsWith("#") ? parsed.hash : `#${parsed.hash}`) : "";
+
+  if (parsed.isSchemeless) {
+    return `${auth}${host}${path}${newSearch}${hash}`;
+  }
 
   return `${proto}//${auth}${host}${path}${newSearch}${hash}`;
 }

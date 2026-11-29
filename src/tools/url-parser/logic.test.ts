@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildQueryString,
   jsonToQueryParams,
+  makeParamId,
   parseQueryString,
   parseUrl,
   queryParamsToJson,
@@ -16,6 +17,7 @@ describe("url-parser logic", () => {
       expect(res.valid).toBe(true);
       expect(res.href).toBe("");
       expect(res.queryParams).toEqual([]);
+      expect(res.isSchemeless).toBe(false);
     });
 
     it("parses full URL with auth, port, query, and hash", () => {
@@ -34,6 +36,7 @@ describe("url-parser logic", () => {
       expect(res.hash).toBe("#section2");
       expect(res.origin).toBe("https://example.com:8080");
       expect(res.isRelative).toBe(false);
+      expect(res.isSchemeless).toBe(false);
 
       expect(res.queryParams).toHaveLength(2);
       expect(res.queryParams[0].key).toBe("role");
@@ -42,12 +45,13 @@ describe("url-parser logic", () => {
       expect(res.queryParams[1].value).toBe("true");
     });
 
-    it("parses URL without scheme by inferring https", () => {
+    it("parses URL without scheme by inferring https and sets isSchemeless flag", () => {
       const input = "sub.domain.org/path/resource?page=2&limit=50";
       const res = parseUrl(input);
 
       expect(res.valid).toBe(true);
       expect(res.protocol).toBe("https:");
+      expect(res.isSchemeless).toBe(true);
       expect(res.hostname).toBe("sub.domain.org");
       expect(res.pathname).toBe("/path/resource");
       expect(res.queryParams).toHaveLength(2);
@@ -61,6 +65,7 @@ describe("url-parser logic", () => {
 
       expect(res.valid).toBe(true);
       expect(res.isRelative).toBe(true);
+      expect(res.isSchemeless).toBe(false);
       expect(res.pathname).toBe("/dashboard/settings");
       expect(res.search).toBe("?theme=dark&tab=profile");
       expect(res.hash).toBe("#security");
@@ -75,6 +80,7 @@ describe("url-parser logic", () => {
 
       expect(res.valid).toBe(true);
       expect(res.isRelative).toBe(true);
+      expect(res.isSchemeless).toBe(false);
       expect(res.search).toBe("?filter=active&sort=desc&tag=dev&tag=qa");
       expect(res.queryParams).toHaveLength(4);
       expect(res.queryParams[2].key).toBe("tag");
@@ -124,12 +130,36 @@ describe("url-parser logic", () => {
       expect(rebuilt).toBe("https://example.com/api?a=2&b=test");
     });
 
+    it("rebuilds schemeless URL without prepending scheme", () => {
+      const parsed = parseUrl("example.com/api?a=1");
+      expect(parsed.isSchemeless).toBe(true);
+
+      const updatedParams: QueryParam[] = [
+        { id: "1", key: "a", value: "99", enabled: true },
+        { id: "2", key: "b", value: "hello", enabled: true },
+      ];
+
+      const rebuilt = reconstructUrl(parsed, updatedParams);
+      expect(rebuilt).toBe("example.com/api?a=99&b=hello");
+    });
+
     it("rebuilds relative URL", () => {
       const parsed = parseUrl("/search?q=old#top");
       const updatedParams: QueryParam[] = [{ id: "1", key: "q", value: "new search", enabled: true }];
 
       const rebuilt = reconstructUrl(parsed, updatedParams);
       expect(rebuilt).toBe("/search?q=new+search#top");
+    });
+
+    it("excludes disabled parameters when rebuilding", () => {
+      const parsed = parseUrl("https://example.com/items?x=1&y=2");
+      const updatedParams: QueryParam[] = [
+        { id: "1", key: "x", value: "1", enabled: false },
+        { id: "2", key: "y", value: "2", enabled: true },
+      ];
+
+      const rebuilt = reconstructUrl(parsed, updatedParams);
+      expect(rebuilt).toBe("https://example.com/items?y=2");
     });
   });
 
@@ -178,6 +208,16 @@ describe("url-parser logic", () => {
 
       const { error: err2 } = jsonToQueryParams('["item1", "item2"]');
       expect(err2).toBe("JSON must be an object with key-value pairs");
+    });
+  });
+
+  describe("makeParamId", () => {
+    it("generates unique strings without module counter collision", () => {
+      const id1 = makeParamId();
+      const id2 = makeParamId();
+      expect(typeof id1).toBe("string");
+      expect(id1.length).toBeGreaterThan(0);
+      expect(id1).not.toBe(id2);
     });
   });
 });
