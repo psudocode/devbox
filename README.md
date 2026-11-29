@@ -102,6 +102,7 @@ npm run dev       # start the dev server
 | `npm run dev` | Start the Vite dev server |
 | `npm run lint` | Run ESLint (`--max-warnings 0`) |
 | `npm test` | Run unit tests (Vitest) |
+| `npm run test:e2e` | Playwright smoke tests against the production build (first run: `npx playwright install chromium`) |
 | `npm run test:coverage` | Run tests with V8 coverage (`coverage/`) |
 | `npm run audit` | `npm audit` on production deps (fails on high/critical) |
 | `npm run build` | Type-check (`tsc`) + production build into `dist/` |
