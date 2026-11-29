@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { KeyValueStorage } from "./theme";
 import {
+  MAX_INFLATED_BYTES,
+  MAX_SHARE_STATE_LENGTH,
   decodeState,
+  decodeStateCompact,
+  encodeStateCompact,
   encodeState,
   hasSameShape,
   loadToolState,
@@ -99,5 +103,44 @@ describe("resolveInitialState", () => {
     saveToolState(storage, "t", "wrong");
     expect(resolveInitialState("t", defaults, encodeState([1, 2]), storage)).toEqual(defaults);
     expect(resolveInitialState("t", defaults, "garbage!!", storage)).toEqual(defaults);
+  });
+});
+
+describe("encodeStateCompact / decodeStateCompact", () => {
+  const big = { input: JSON.stringify(Array.from({ length: 400 }, (_, i) => ({ id: i, name: "item", tags: ["a", "b"] }))) };
+
+  it("shrinks large repetitive input far below the plain encoding", async () => {
+    const compact = await encodeStateCompact(big);
+    expect(compact.startsWith("~")).toBe(true);
+    expect(encodeState(big).length).toBeGreaterThan(MAX_SHARE_STATE_LENGTH);
+    expect(compact.length).toBeLessThan(MAX_SHARE_STATE_LENGTH);
+    expect(await decodeStateCompact(compact)).toEqual(big);
+  });
+
+  it("keeps the plain encoding when compression does not help", async () => {
+    const small = { input: "hi" };
+    expect(await encodeStateCompact(small)).toBe(encodeState(small));
+  });
+
+  it("decodes plain payloads and round-trips unicode", async () => {
+    expect(await decodeStateCompact(encodeState({ a: 1 }))).toEqual({ a: 1 });
+    const value = { input: "日本語 🐙 ".repeat(200) };
+    expect(await decodeStateCompact(await encodeStateCompact(value))).toEqual(value);
+  });
+
+  it("returns undefined for malformed or hostile payloads", async () => {
+    expect(await decodeStateCompact("~")).toBeUndefined();
+    expect(await decodeStateCompact("~!!!")).toBeUndefined();
+    expect(await decodeStateCompact("~AAAA")).toBeUndefined();
+    expect(await decodeStateCompact("%%%")).toBeUndefined();
+  });
+
+  it("refuses payloads that inflate beyond the cap", async () => {
+    const bomb = { input: "a".repeat(MAX_INFLATED_BYTES + 1024) };
+    expect(await decodeStateCompact(await encodeStateCompact(bomb))).toBeUndefined();
+  });
+
+  it("resolveInitialState skips compressed payloads (applied async by the hook)", () => {
+    expect(resolveInitialState("t", { input: "d" }, "~abc", memoryStorage())).toEqual({ input: "d" });
   });
 });

@@ -99,11 +99,27 @@
   margin-bottom: 0.25rem;
 }
 
+.data-toggle,
 .theme-toggle {
   width: 100%;
   justify-content: flex-start !important;
+}
+
+.data-toggle {
   margin-top: auto;
   padding-top: 0.5rem;
+}
+
+.data-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+}
+
+.data-panel button {
+  justify-content: flex-start !important;
 }
 
 .content {

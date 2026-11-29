@@ -3,7 +3,7 @@ import { Button } from "@fluentui/react-components";
 import { Share16Regular } from "@fluentui/react-icons";
 import { copyText } from "../../lib/clipboard";
 import { toolHash } from "../../lib/router";
-import { MAX_SHARE_STATE_LENGTH, encodeState } from "../../lib/toolState";
+import { MAX_SHARE_STATE_LENGTH, encodeStateCompact } from "../../lib/toolState";
 
 interface Props {
   toolId: string;
@@ -16,7 +16,7 @@ export function ShareButton({ toolId, state }: Props) {
   const [message, setMessage] = useState<string | null>(null);
 
   const onClick = async () => {
-    const encoded = encodeState(state);
+    const encoded = await encodeStateCompact(state);
     if (encoded.length > MAX_SHARE_STATE_LENGTH) {
       setMessage("Too much data to share as a link.");
       return;

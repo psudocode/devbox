@@ -20,7 +20,8 @@ Everything runs locally in your browser. There is no backend, no telemetry, and 
 
 - **100% Client-Side:** All parsing, formatting, conversion, and cryptography run in the browser (using Web APIs like `crypto.subtle` wherever possible).
 - **Fast Navigation:** Command palette (`Ctrl+K` / `Cmd+K`), search, favorites, and recently used tools.
-- **Tool Pipelines:** Send output from one tool directly into another (`SendToMenu`), plus shareable state via URL hash (`#/tool-id`).
+- **Tool Pipelines:** Send output from one tool directly into another (`SendToMenu`), plus shareable state via URL hash (`#/tool-id`). Large inputs are deflate-compressed (native `CompressionStream`) so they still fit in a link.
+- **Your data, your control:** *Data & backup* in the sidebar exports/imports favorites and theme as JSON and can erase everything DevBox stores locally. Saved tool inputs are never exported.
 - **Offline Ready:** Installable PWA with service worker caching and persistent tool state in `localStorage`.
 - **Dark & Light Theme:** Follows system preference with manual override.
 - **Accessible:** Skip link, keyboard-operable palette and sidebar, labelled controls, `prefers-reduced-motion` support. See [Accessibility](#accessibility).

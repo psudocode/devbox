@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { Button } from "@fluentui/react-components";
-import { Search16Regular, Toolbox20Regular } from "@fluentui/react-icons";
+import { Database16Regular, Search16Regular, Toolbox20Regular } from "@fluentui/react-icons";
 import { HOME_HASH, toolHash } from "../lib/router";
+import { DataPanel } from "./DataPanel";
 import { ThemeToggle } from "./ThemeToggle";
 import { useFavorites, useRecent } from "../lib/useUserLists";
 import { registry } from "../tools/registry";
@@ -12,6 +14,7 @@ export function Sidebar({
   activeToolId: string | null;
   onSearch: () => void;
 }) {
+  const [dataOpen, setDataOpen] = useState(false);
   const groups = registry.byCategory();
   const { favorites } = useFavorites();
   const recent = useRecent().slice(0, 5);
@@ -68,6 +71,17 @@ export function Sidebar({
           </ul>
         </section>
       ))}
+      <Button
+        appearance="subtle"
+        size="small"
+        icon={<Database16Regular />}
+        className="data-toggle"
+        aria-expanded={dataOpen}
+        onClick={() => setDataOpen((open) => !open)}
+      >
+        Data &amp; backup
+      </Button>
+      {dataOpen && <DataPanel />}
       <ThemeToggle />
     </nav>
   );
