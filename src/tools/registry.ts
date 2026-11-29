@@ -169,6 +169,14 @@ export const toolDefinitions: ToolDefinition[] = [
     component: lazy(() => import("./case-converter")),
   },
   {
+    id: "cidr-calculator",
+    name: "CIDR / Subnet Calculator",
+    description: "Subnet math for IPv4 and IPv6: network, mask, hosts, split into subnets. Convert IPs to integers, hex, binary and expand IPv6.",
+    category: "Web & network",
+    keywords: ["cidr", "subnet", "netmask", "ip", "ipv4", "ipv6", "network", "wildcard", "broadcast", "integer", "expand", "vpc"],
+    component: lazy(() => import("./cidr-calculator")),
+  },
+  {
     id: "html-entities",
     name: "HTML Entities",
     description: "Encode text to HTML entities (names, decimal or hex) and decode every named or numeric entity back.",

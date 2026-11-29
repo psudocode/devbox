@@ -89,7 +89,7 @@ Conventions:
 - [ ] cURL <-> fetch / axios / Go converter
 - [x] URL parser, query string <-> JSON, query params builder
 - [ ] HTTP status codes, MIME types and headers reference
-- [ ] CIDR / subnet calculator, IP <-> integer, IPv6 expander
+- [x] CIDR / subnet calculator, IP <-> integer, IPv6 expander
 - [ ] User-agent parser
 
 ### Frontend & design
