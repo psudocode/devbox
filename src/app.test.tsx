@@ -123,6 +123,15 @@ describe("app shell", () => {
     expect(document.activeElement).toBe(input);
   });
 
+  it("updates the tab title per tool and on navigation", async () => {
+    await mount("#/json-formatter");
+    await waitFor(() => document.title === "JSON Formatter · DevBox");
+    await act(async () => void (window.location.hash = "#/nope"));
+    await waitFor(() => document.title === "Tool not found · DevBox");
+    await act(async () => void (window.location.hash = "#/"));
+    await waitFor(() => document.title.startsWith("DevBox"));
+  });
+
   it("cycles theme and updates FluentProvider + document theme", async () => {
     await mount("");
     const toggle = container.querySelector<HTMLButtonElement>("button.theme-toggle")!;

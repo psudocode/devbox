@@ -5,9 +5,11 @@ import { CommandPalette } from "./components/CommandPalette";
 import { HomeGrid } from "./components/HomeGrid";
 import { Sidebar } from "./components/Sidebar";
 import { ToolPage } from "./components/ToolPage";
+import { documentTitle, useDocumentTitle } from "./lib/documentTitle";
 import { useRoute } from "./lib/useRoute";
 import { useTheme } from "./lib/useTheme";
 import { markRecent } from "./lib/useUserLists";
+import { registry } from "./tools/registry";
 
 /** Hash links would clobber the router, so move focus to <main> by hand. */
 function focusMain(e: React.MouseEvent) {
@@ -20,6 +22,7 @@ function App() {
   const activeToolId = route.name === "tool" ? route.toolId : null;
   const [paletteOpen, setPaletteOpen] = useState(false);
   const { resolved } = useTheme();
+  useDocumentTitle(documentTitle(route, (id) => registry.get(id)?.name));
 
   useEffect(() => {
     if (activeToolId) markRecent(activeToolId);
