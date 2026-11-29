@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CopyButton, ErrorDisplay, ResultRow, SendToMenu, ShareButton, TextPane } from "../../components/ui";
 import { usePipelineInput } from "../../lib/usePipeline";
 import { useToolState } from "../../lib/useToolState";
@@ -38,10 +38,17 @@ export default function UrlParserTool() {
   // Local state for query params to allow editing without immediate desync
   const [params, setParams] = useState<QueryParam[]>(parsed.queryParams);
 
-  // Sync params when parsed changes from external input edit
+  // Track URLs generated internally by builder actions so external edits sync without clobbering disabled params
+  const lastGeneratedUrlRef = useRef<string | null>(null);
+
+  // Sync params when input changes from external edit (e.g. typing directly in URL pane, pipeline, sample)
   useEffect(() => {
+    if (state.input === lastGeneratedUrlRef.current) {
+      return;
+    }
+    lastGeneratedUrlRef.current = null;
     setParams(parsed.queryParams);
-  }, [parsed.queryParams]);
+  }, [state.input, parsed.queryParams]);
 
   const [jsonText, setJsonText] = useState<string>("");
   const [jsonError, setJsonError] = useState<string | null>(null);
@@ -56,6 +63,7 @@ export default function UrlParserTool() {
     const next = params.map((p) => (p.id === id ? { ...p, ...patch } : p));
     setParams(next);
     const newUrl = reconstructUrl(parsed, next);
+    lastGeneratedUrlRef.current = newUrl;
     update({ input: newUrl });
   };
 
@@ -68,12 +76,14 @@ export default function UrlParserTool() {
     const next = params.filter((p) => p.id !== id);
     setParams(next);
     const newUrl = reconstructUrl(parsed, next);
+    lastGeneratedUrlRef.current = newUrl;
     update({ input: newUrl });
   };
 
   const handleClearParams = () => {
     setParams([]);
     const newUrl = reconstructUrl(parsed, []);
+    lastGeneratedUrlRef.current = newUrl;
     update({ input: newUrl });
   };
 
@@ -86,6 +96,7 @@ export default function UrlParserTool() {
     setJsonError(null);
     setParams(res.params);
     const newUrl = reconstructUrl(parsed, res.params);
+    lastGeneratedUrlRef.current = newUrl;
     update({ input: newUrl });
   };
 
@@ -112,14 +123,20 @@ export default function UrlParserTool() {
         <button
           type="button"
           className="btn-small"
-          onClick={() => update({ input: SAMPLE_URL })}
+          onClick={() => {
+            lastGeneratedUrlRef.current = null;
+            update({ input: SAMPLE_URL });
+          }}
         >
           Sample
         </button>
         <button
           type="button"
           className="btn-small"
-          onClick={() => update({ input: "" })}
+          onClick={() => {
+            lastGeneratedUrlRef.current = null;
+            update({ input: "" });
+          }}
           disabled={!state.input}
         >
           Clear
@@ -205,12 +222,14 @@ export default function UrlParserTool() {
                     <input
                       type="checkbox"
                       checked={param.enabled}
+                      aria-label={param.key ? `Enable parameter ${param.key}` : "Enable parameter"}
                       title="Enable / disable parameter"
                       onChange={(e) => handleParamChange(param.id, { enabled: e.target.checked })}
                     />
                     <input
                       type="text"
                       placeholder="Key"
+                      aria-label="Parameter key"
                       value={param.key}
                       style={{
                         flex: 1,
@@ -221,10 +240,11 @@ export default function UrlParserTool() {
                       }}
                       onChange={(e) => handleParamChange(param.id, { key: e.target.value })}
                     />
-                    <span className="muted">=</span>
+                    <span className="muted" aria-hidden="true">=</span>
                     <input
                       type="text"
                       placeholder="Value"
+                      aria-label="Parameter value"
                       value={param.value}
                       style={{
                         flex: 2,
@@ -240,6 +260,7 @@ export default function UrlParserTool() {
                       type="button"
                       className="btn-subtle"
                       style={{ padding: "0.2rem 0.5rem", color: "var(--colorPaletteRedForeground1)" }}
+                      aria-label={param.key ? `Remove parameter ${param.key}` : "Remove parameter"}
                       title="Remove parameter"
                       onClick={() => handleRemoveParam(param.id)}
                     >
@@ -264,6 +285,7 @@ export default function UrlParserTool() {
                 const nextParams = parseQueryString(val);
                 setParams(nextParams);
                 const newUrl = reconstructUrl(parsed, nextParams);
+                lastGeneratedUrlRef.current = newUrl;
                 update({ input: newUrl });
               }}
               placeholder="key1=val1&key2=val2"
