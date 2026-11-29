@@ -160,6 +160,15 @@ export const toolDefinitions: ToolDefinition[] = [
     component: lazy(() => import("./base64-file")),
   },
   {
+    id: "case-converter",
+    name: "Case Converter",
+    description: "Convert identifiers and text between camelCase, PascalCase, snake_case, kebab-case, CONSTANT_CASE, Title Case and more. Line by line.",
+    category: "Code & text",
+    keywords: ["case", "camel", "pascal", "snake", "kebab", "constant", "title", "sentence", "slug", "identifier", "rename"],
+    acceptsText: true,
+    component: lazy(() => import("./case-converter")),
+  },
+  {
     id: "html-entities",
     name: "HTML Entities",
     description: "Encode text to HTML entities (names, decimal or hex) and decode every named or numeric entity back.",

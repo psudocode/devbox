@@ -99,7 +99,7 @@ Conventions:
 - [ ] Color palette generator
 
 ### Code & text
-- [ ] Case converter (camel, snake, kebab, Pascal)
+- [x] Case converter (camel, snake, kebab, Pascal)
 - [ ] Text utilities: word/char counter, slugify, dedupe lines, sort lines
 - [ ] String escape / unescape
 - [ ] Lorem ipsum + fake data generator (names, emails, Indonesian addresses, dummy NIK/NPWP format)
